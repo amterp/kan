@@ -1,0 +1,17 @@
+{
+  "_v": 4,
+  "alias": "kan-list-with",
+  "alias_explicit": false,
+  "column": "backlog-lo",
+  "created_at_millis": 1797194662330,
+  "creator": "Alexander Terp",
+  "description": "Running `kan list` without a TTY in a repo with more than one board prints `✗ huh: could not open a new TTY: open /dev/tty: device not configured`. It does not say that a board must be chosen or hint `-b \u003cboard\u003e`.\n\nWhen multiple boards exist and there is no TTY, skip the interactive picker and exit with an error listing the boards and `-b \u003cboard\u003e`.",
+  "id": "a_3GoiDIShA",
+  "position": "aS",
+  "title": "kan list with multiple boards and no TTY fails with a raw huh error",
+  "type": "bug",
+  "updated_at_millis": 1797194662330,
+  "history": [
+    {"field":"column","value":"backlog-lo","at":1797194662330}
+  ]
+}

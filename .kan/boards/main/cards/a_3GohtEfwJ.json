@@ -1,0 +1,17 @@
+{
+  "_v": 4,
+  "alias": "add-kan-version",
+  "alias_explicit": false,
+  "column": "backlog-hi",
+  "created_at_millis": 1797194649901,
+  "creator": "Alexander Terp",
+  "description": "GitHub issue: https://github.com/amterp/kan/issues/17\n\nThere is currently no `kan version` subcommand or `--version` flag to confirm which release is installed (`internal/version` tracks schema versions only).\n\nSuggested approach: add `kan version` (and `--version`) reading the module version from `runtime/debug.ReadBuildInfo()`, falling back to a build-time variable stamped via `-ldflags \"-X ...\"` for Homebrew and local builds.",
+  "id": "a_3GohtEfwJ",
+  "position": "a2",
+  "title": "Add kan version / --version to print the installed release",
+  "type": "feature",
+  "updated_at_millis": 1797194673839,
+  "history": [
+    {"field":"column","value":"backlog-hi","at":1797194649901}
+  ]
+}

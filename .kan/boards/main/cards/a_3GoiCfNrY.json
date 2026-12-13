@@ -1,0 +1,20 @@
+{
+  "_v": 4,
+  "alias": "kan-link-blocked-by",
+  "alias_explicit": false,
+  "column": "next",
+  "created_at_millis": 1797194661949,
+  "creator": "Alexander Terp",
+  "description": "Running `kan link \u003ccard\u003e --blocked-by A B C D E` prints `✓ Updated links`, but `kan show` lists only A and B as blockers; repeating `--blocked-by` adds the rest.\n\nThe help advertises `--blocked-by [strs...]`, which reads as accepting every ID that follows it. Accept every ID after the flag or reject extra values with an error naming them; never print success while dropping blockers.",
+  "id": "a_3GoiCfNrY",
+  "position": "Zz",
+  "related": [
+    "a_3GoiD73id"
+  ],
+  "title": "kan link --blocked-by silently drops extra IDs when given more than two",
+  "type": "bug",
+  "updated_at_millis": 1797194672813,
+  "history": [
+    {"field":"column","value":"next","at":1797194661949}
+  ]
+}

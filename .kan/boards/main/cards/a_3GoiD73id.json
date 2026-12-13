@@ -1,0 +1,17 @@
+{
+  "_v": 4,
+  "alias": "kan-add-blocked-by",
+  "alias_explicit": false,
+  "column": "backlog-hi",
+  "created_at_millis": 1797194662220,
+  "creator": "Alexander Terp",
+  "description": "`--blocked-by` on `kan add` is variadic (`[strs...]`), so placing it before the positional title (`kan add -I -c next --blocked-by A --blocked-by B \"Title\" \"Description\"`) consumes the title and description as card IDs and fails with `Missing required arguments: [title]` plus full usage.\n\nHit repeatedly in scripts (including stopping a batch of 16 cards partway). Either make `--blocked-by` take one value per use (it is already repeatable) or make the parser error name the flag that consumed the positionals.",
+  "id": "a_3GoiD73id",
+  "position": "ZzV",
+  "title": "kan add --blocked-by before the title swallows positional args",
+  "type": "bug",
+  "updated_at_millis": 1797194673407,
+  "history": [
+    {"field":"column","value":"backlog-hi","at":1797194662220}
+  ]
+}

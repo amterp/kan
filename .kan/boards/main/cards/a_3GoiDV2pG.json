@@ -1,0 +1,17 @@
+{
+  "_v": 4,
+  "alias": "kan-add-report-all",
+  "alias_explicit": false,
+  "column": "backlog-lo",
+  "created_at_millis": 1797194662467,
+  "creator": "Alexander Terp",
+  "description": "When `kan add` receives multiple invalid `-f` custom field values, it stops on the first invalid field, forcing one invocation per field to learn the valid options.\n\nAlso, passing an unknown flag such as `-d \"...\"` prints only the usage tail without stating that `-d` is not a valid flag for `add`. Validate all `-f` fields before failing and report every invalid field with its options in one error, and print the unknown-flag error before usage.",
+  "id": "a_3GoiDV2pG",
+  "position": "aT",
+  "title": "kan add: report all invalid -f fields at once and name unknown flags before usage",
+  "type": "enhancement",
+  "updated_at_millis": 1797194662467,
+  "history": [
+    {"field":"column","value":"backlog-lo","at":1797194662467}
+  ]
+}

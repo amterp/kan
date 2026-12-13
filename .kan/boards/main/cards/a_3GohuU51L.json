@@ -1,0 +1,20 @@
+{
+  "_v": 4,
+  "alias": "remove-or-stop",
+  "alias_explicit": false,
+  "column": "backlog-hi",
+  "created_at_millis": 1797194650677,
+  "creator": "Alexander Terp",
+  "description": "GitHub issue: https://github.com/amterp/kan/issues/10 (labeled accepted)\n\nThe `updated_at_millis` field creates two collaboration problems:\n1. Making a change and reverting it (e.g., moving a card and moving it back) still dirties `updated_at_millis`.\n2. Concurrent edits to the same card always conflict on `updated_at_millis` with no single right value.\n\nOptions raised in the issue: remove `updated_at_millis` in favor of `history` (requires a card schema bump and migration), or avoid recording reverted changes.",
+  "id": "a_3GohuU51L",
+  "position": "Zzx",
+  "related": [
+    "2RESoTin"
+  ],
+  "title": "Remove or stop churning updated_at_millis on cards",
+  "type": "enhancement",
+  "updated_at_millis": 1797194673747,
+  "history": [
+    {"field":"column","value":"backlog-hi","at":1797194650677}
+  ]
+}

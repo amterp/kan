@@ -10,10 +10,10 @@
   "creator": "Alexander Terp",
   "description": "Phase 3 shows links in the web UI but sets them only from the CLI.\n\nDesign: `docs/design/work-across-boards.md`, section \"Web\" under phase 3.\n\nAfter a_2naKGO4kC.",
   "id": "a_2naKHKDio",
-  "position": "a1",
+  "position": "Zzl",
   "title": "Web: add and remove links in the card modal",
   "type": "feature",
-  "updated_at_millis": 1792891912355,
+  "updated_at_millis": 1797194673033,
   "history": [
     {"field":"column","value":"backlog-lo","at":1792875238911},
     {"field":"column","value":"next","at":1792886741253}

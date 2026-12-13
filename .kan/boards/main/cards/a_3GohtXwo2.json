@@ -1,0 +1,17 @@
+{
+  "_v": 4,
+  "alias": "support-hooks-on",
+  "alias_explicit": false,
+  "column": "backlog-lo",
+  "created_at_millis": 1797194650100,
+  "creator": "Alexander Terp",
+  "description": "GitHub issue: https://github.com/amterp/kan/issues/16\n\nCurrently hooks only run on card creation (pattern hooks). Add hook events for card column transitions so users can automate workflows such as creating a git worktree when a card moves to in-progress and deleting it when moved to done.",
+  "id": "a_3GohtXwo2",
+  "position": "aQ",
+  "title": "Support hooks on card column change",
+  "type": "feature",
+  "updated_at_millis": 1797194650100,
+  "history": [
+    {"field":"column","value":"backlog-lo","at":1797194650100}
+  ]
+}

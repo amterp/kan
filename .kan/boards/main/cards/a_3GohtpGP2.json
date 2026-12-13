@@ -1,0 +1,20 @@
+{
+  "_v": 4,
+  "alias": "skill-doc-teaches",
+  "alias_explicit": false,
+  "column": "backlog-hi",
+  "created_at_millis": 1797194650260,
+  "creator": "Alexander Terp",
+  "description": "GitHub issue: https://github.com/amterp/kan/issues/14 (items 2 and 3; item 1 on temp-dir registration and project removal/pruning is already done in a_2naKEucjD and a_2naKF0U60).\n\n- `extras/skill/SKILL.md` uses numeric IDs in examples (`kan show 12`, `kan edit 12`, `kan delete 12`) and its Tips line says \"numeric ID, alias, or partial match\", while real IDs are `a_`-prefixed. Update examples and tips to use `a_` IDs or aliases.\n- `extras/skill/SKILL.md:135` still mentions `card_display.metadata` even though it was intentionally removed from user docs in a_sFqBtA0N because the web UI does not render it. Remove the stale mention from the skill (or decide whether to implement rendering).",
+  "id": "a_3GohtpGP2",
+  "position": "Zzl",
+  "related": [
+    "a_1aeKsaZQe"
+  ],
+  "title": "Skill doc teaches numeric card IDs and removed metadata display slot",
+  "type": "bug",
+  "updated_at_millis": 1797194673527,
+  "history": [
+    {"field":"column","value":"backlog-hi","at":1797194650260}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "_v": 4,
+  "alias": "menu-bar-item-for",
+  "alias_explicit": false,
+  "column": "backlog-lo",
+  "created_at_millis": 1797194649735,
+  "creator": "Alexander Terp",
+  "description": "Initial scope: a macOS menu bar item where you pin a specific column from a specific board. Clicking the menu bar item shows the cards in that column, and right-clicking a card offers the usual actions (moving to another column, etc.).\n\nPossible later extension (out of initial scope): pinning arbitrary cards from any board.",
+  "id": "a_3GohsywU6",
+  "position": "aP",
+  "title": "Menu bar item for pinning a board column",
+  "type": "feature",
+  "updated_at_millis": 1797194649735,
+  "history": [
+    {"field":"column","value":"backlog-lo","at":1797194649735}
+  ]
+}

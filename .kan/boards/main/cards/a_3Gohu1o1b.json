@@ -1,0 +1,17 @@
+{
+  "_v": 4,
+  "alias": "closing-the-card",
+  "alias_explicit": false,
+  "column": "backlog-hi",
+  "created_at_millis": 1797194650381,
+  "creator": "Alexander Terp",
+  "description": "GitHub issue: https://github.com/amterp/kan/issues/12\n\nIf a card modal is left open in `kan serve`, the user switches git branches, and then closes the modal (Escape, backdrop click, or X), `CardEditModal.tsx` compares its stale local state against the updated `card` prop, treats it as unsaved edits (`hasChanges`), and saves the old branch's card contents over the new branch's file.\n\nThis silently introduces an unstaged revert that can slip into commits.",
+  "id": "a_3Gohu1o1b",
+  "position": "Zz",
+  "title": "Closing the card modal after a git branch switch overwrites the card with stale state",
+  "type": "bug",
+  "updated_at_millis": 1797194673279,
+  "history": [
+    {"field":"column","value":"backlog-hi","at":1797194650381}
+  ]
+}

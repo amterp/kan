@@ -3,13 +3,21 @@
   "alias": "how-to-deal-with-merge",
   "alias_explicit": false,
   "column": "backlog-lo",
+  "comments": [
+    {
+      "id": "c_3GoiDtdHj",
+      "body": "Concrete pain point (2026-12-05): a high-traffic card with hundreds of comments conflicts on every two-sided pull when both sides append comments. Hand-merging the JSON is fragile because kan escapes `\u003c`, `\u003e`, and `\u0026` as `\\u003c` etc., formats history one entry per line, and omits a trailing newline. Storing comments one per line or shipping a git merge driver that unions comments by ID would remove this friction.",
+      "author": "Alexander Terp",
+      "created_at_millis": 1797194662699
+    }
+  ],
   "created_at_millis": 1767586031306,
   "creator": "Alexander Terp",
   "id": "2RESoTin",
   "position": "a5",
   "title": "How to deal with merge conflicts",
   "type": "chore",
-  "updated_at_millis": 1767586031306,
+  "updated_at_millis": 1797194662699,
   "history": [
     {"field":"column","value":"backlog-lo","at":1767586031306}
   ]
