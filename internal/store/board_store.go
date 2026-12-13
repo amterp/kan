@@ -31,6 +31,9 @@ func NewReadOnlyBoardStore(paths *config.Paths, overlay *Overlay) *FileBoardStor
 
 // Create creates a new board with the given config.
 func (s *FileBoardStore) Create(cfg *model.BoardConfig) error {
+	if err := checkBoardName(cfg.Name); err != nil {
+		return err
+	}
 	if err := s.checkWritable(s.paths.BoardDir(cfg.Name)); err != nil {
 		return err
 	}
@@ -60,6 +63,9 @@ func (s *FileBoardStore) Create(cfg *model.BoardConfig) error {
 // Get reads the board config from disk.
 // A future schema returns only its identity together with the schema error.
 func (s *FileBoardStore) Get(boardName string) (*model.BoardConfig, error) {
+	if err := checkBoardName(boardName); err != nil {
+		return nil, err
+	}
 	path := s.paths.BoardConfigPath(boardName)
 	data, err := s.readFile(path)
 	if err != nil {
@@ -116,6 +122,9 @@ func (s *FileBoardStore) Get(boardName string) (*model.BoardConfig, error) {
 // 2. Update is often just adding/removing card IDs, not changing card_display
 // Validation happens on Create; invalid configs produce warnings at load time.
 func (s *FileBoardStore) Update(cfg *model.BoardConfig) error {
+	if err := checkBoardName(cfg.Name); err != nil {
+		return err
+	}
 	if err := s.checkWritable(s.paths.BoardConfigPath(cfg.Name)); err != nil {
 		return err
 	}
@@ -127,6 +136,9 @@ func (s *FileBoardStore) Update(cfg *model.BoardConfig) error {
 
 // Delete removes a board and all its data (config and cards).
 func (s *FileBoardStore) Delete(boardName string) error {
+	if err := checkBoardName(boardName); err != nil {
+		return err
+	}
 	if err := s.checkWritable(s.paths.BoardDir(boardName)); err != nil {
 		return err
 	}
@@ -172,6 +184,9 @@ func (s *FileBoardStore) List() ([]string, error) {
 
 // Exists returns true if the board exists.
 func (s *FileBoardStore) Exists(boardName string) bool {
+	if checkBoardName(boardName) != nil {
+		return false
+	}
 	path := s.paths.BoardConfigPath(boardName)
 	_, err := os.Stat(path)
 	return err == nil
@@ -190,6 +205,10 @@ func (s *FileBoardStore) writeConfig(cfg *model.BoardConfig) error {
 	defer f.Close()
 
 	return toml.NewEncoder(f).Encode(cfg)
+}
+
+func checkBoardName(boardName string) error {
+	return config.CheckFileName("board name", boardName)
 }
 
 // printedWarnings records the board-config warnings already printed by this

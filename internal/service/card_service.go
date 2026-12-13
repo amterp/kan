@@ -734,7 +734,7 @@ func (s *CardService) Delete(boardName, cardID string) error {
 func (s *CardService) Restore(boardName string, card *model.Card, column string, position int) error {
 	// Validate card ID looks reasonable (prevent path traversal)
 	if !id.IsValidID(card.ID) {
-		return fmt.Errorf("invalid card ID: %s", card.ID)
+		return kanerr.InvalidField("card ID", card.ID)
 	}
 
 	// Validate board exists

@@ -3,8 +3,10 @@ package cli
 import (
 	"fmt"
 	"net"
+	"net/netip"
 	"os/exec"
 	"runtime"
+	"strconv"
 
 	"github.com/amterp/kan/internal/api"
 	"github.com/amterp/ra"
@@ -22,6 +24,19 @@ func registerServe(parent *ra.Cmd, ctx *CommandContext) {
 		SetUsage("Port to listen on (auto-increments if unspecified and in use; errors out if explicitly set and unavailable)").
 		Register(cmd)
 
+	ctx.ServeHost, _ = ra.NewString("host").
+		SetOptional(true).
+		SetDefault(defaultServeHost).
+		SetFlagOnly(true).
+		SetUsage("Interface to listen on. The default accepts connections from this machine only; 0.0.0.0 accepts them from the network, with no authentication").
+		Register(cmd)
+
+	ctx.ServeAllowHosts, _ = ra.NewStringSlice("allow-host").
+		SetOptional(true).
+		SetFlagOnly(true).
+		SetUsage("Extra host name browsers may reach the server by, such as a VPN or reverse-proxy name (repeatable)").
+		Register(cmd)
+
 	ctx.ServeNoOpen, _ = ra.NewBool("no-open").
 		SetOptional(true).
 		SetFlagOnly(true).
@@ -31,7 +46,14 @@ func registerServe(parent *ra.Cmd, ctx *CommandContext) {
 	ctx.ServeUsed, _ = parent.RegisterCmd(cmd)
 }
 
-func runServe(port int, portExplicit bool, noOpen bool) {
+// defaultServeHost keeps the unauthenticated API off the network unless asked.
+const defaultServeHost = "127.0.0.1"
+
+func runServe(host string, allowHosts []string, port int, portExplicit bool, noOpen bool) {
+	if host == "" {
+		Fatal(fmt.Errorf("--host cannot be empty; use 0.0.0.0 to listen on every interface"))
+	}
+
 	app, err := NewApp(false)
 	if err != nil {
 		Fatal(err)
@@ -62,22 +84,28 @@ func runServe(port int, portExplicit bool, noOpen bool) {
 	// If user explicitly set --port, honor it exactly; otherwise auto-increment.
 	var actualPort int
 	if portExplicit {
-		if !isPortAvailable(port) {
-			Fatal(fmt.Errorf("port %d is already in use", port))
+		if err := checkPortAvailable(host, port); err != nil {
+			Fatal(fmt.Errorf("cannot listen on %s: %w", net.JoinHostPort(host, strconv.Itoa(port)), err))
 		}
 		actualPort = port
 	} else {
-		actualPort = findAvailablePort(port)
+		actualPort = findAvailablePort(host, port)
 	}
 
-	server := api.NewServer(handler, actualPort, app.Paths.KanRoot())
+	server := api.NewServer(handler, api.ServerConfig{Host: host, Port: actualPort, AllowedHosts: allowHosts}, app.Paths.KanRoot())
 
-	url := fmt.Sprintf("http://localhost:%d", actualPort)
+	url := "http://" + net.JoinHostPort(browserHost(host), strconv.Itoa(actualPort))
 
 	// Display styled server info
 	content := fmt.Sprintf("Kan Web Server\n\n%s %s\n\nPress Ctrl+C to stop",
 		RenderMuted("→"), RenderURL(url))
 	fmt.Println(Box(content))
+
+	if !isLoopbackHost(host) {
+		PrintWarning("Listening on %s, not just this machine. Anyone who can reach that address can read and change "+
+			"every board kan knows here, and run your boards' pattern hooks: there is no authentication. "+
+			"Drop --host to serve this machine only.", host)
+	}
 
 	if !noOpen {
 		openBrowser(url)
@@ -89,11 +117,11 @@ func runServe(port int, portExplicit bool, noOpen bool) {
 }
 
 // findAvailablePort tries ports starting from startPort until it finds one that's available.
-func findAvailablePort(startPort int) int {
+func findAvailablePort(host string, startPort int) int {
 	maxAttempts := 100
 	for i := 0; i < maxAttempts; i++ {
 		port := startPort + i
-		if isPortAvailable(port) {
+		if checkPortAvailable(host, port) == nil {
 			return port
 		}
 	}
@@ -101,14 +129,37 @@ func findAvailablePort(startPort int) int {
 	return startPort
 }
 
-// isPortAvailable checks if a port is available by attempting to listen on it.
-func isPortAvailable(port int) bool {
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+// checkPortAvailable tries to listen on host:port, the address the server will use.
+func checkPortAvailable(host string, port int) error {
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
-		return false
+		return err
 	}
-	listener.Close()
-	return true
+	return listener.Close()
+}
+
+// isLoopbackHost reports whether listening on host accepts connections from
+// this machine only.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
+}
+
+// browserHost returns the host to open in this machine's browser for a server
+// listening on host. The default address reads better as localhost, and an
+// address that means "every interface" is not one a browser can visit. Any
+// other host is opened as given, since localhost may resolve elsewhere.
+func browserHost(host string) string {
+	if host == defaultServeHost || host == "localhost" {
+		return "localhost"
+	}
+	if addr, err := netip.ParseAddr(host); err == nil && addr.IsUnspecified() {
+		return "localhost"
+	}
+	return host
 }
 
 func openBrowser(url string) {

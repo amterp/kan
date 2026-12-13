@@ -2,9 +2,10 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -17,9 +18,17 @@ type Server struct {
 	watcherMu  sync.Mutex // Protects watcher during project switches
 }
 
-// NewServer creates a new server with the given handler, port, and kan root.
+// ServerConfig says where the server listens and which names it answers to.
+type ServerConfig struct {
+	Host string // Interface to listen on, such as "127.0.0.1"
+	Port int
+	// AllowedHosts are extra names accepted in a request's Host header. See Guard.
+	AllowedHosts []string
+}
+
+// NewServer creates a new server with the given handler, config, and kan root.
 // kanRoot is the resolved .kan/ directory path. If empty, file watching is disabled.
-func NewServer(handler *Handler, port int, kanRoot string) *Server {
+func NewServer(handler *Handler, cfg ServerConfig, kanRoot string) *Server {
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(mux)
 
@@ -40,11 +49,11 @@ func NewServer(handler *Handler, port int, kanRoot string) *Server {
 		}
 	}
 
-	wrapped := Logging(Cors(mux))
+	wrapped := Logging(Guard(append([]string{cfg.Host}, cfg.AllowedHosts...), mux))
 
 	s := &Server{
 		httpServer: &http.Server{
-			Addr:         fmt.Sprintf(":%d", port),
+			Addr:         net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
 			Handler:      wrapped,
 			ReadTimeout:  15 * time.Second,
 			WriteTimeout: 15 * time.Second,

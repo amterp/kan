@@ -661,12 +661,40 @@ Start the web interface.
 kan serve
 kan serve -p 8080
 kan serve --no-open
+kan serve --host 0.0.0.0
 ```
 
-| Flag         | Description                       |
-|--------------|-----------------------------------|
-| `-p, --port` | Port to listen on (default: 5260). When unspecified, auto-increments if in use. When specified explicitly, errors out if unavailable. |
-| `--no-open`  | Don't open browser automatically  |
+| Flag           | Description                       |
+|----------------|-----------------------------------|
+| `-p, --port`   | Port to listen on (default: 5260). When unspecified, auto-increments if in use. When specified explicitly, errors out if unavailable. |
+| `--host`       | Interface to listen on (default: `127.0.0.1`, this machine only). |
+| `--allow-host` | Extra host name browsers may reach the server by (repeatable). |
+| `--no-open`    | Don't open browser automatically  |
+
+**Who can reach the server.** The web interface has no login, so by default it listens on
+`127.0.0.1` and only this machine can connect. `--host 0.0.0.0` (or one interface's address)
+opens it to the network: anyone who can reach that address can then read and change every board
+Kan knows on this machine, and creating a card runs your boards' pattern hooks. Kan prints a
+warning when it starts this way. Use it only on a network you trust.
+
+**Other websites.** A page from another site, open in the same browser, cannot call the API or
+subscribe to live updates: Kan refuses API and WebSocket requests that a browser sends from
+another origin. Scripts and `curl` are not affected.
+
+**Host names.** Kan answers requests addressed to `localhost`, to an IP address, or to this
+machine's hostname, and refuses any other name with a 403. This stops a hostile site from
+pointing its own domain at your machine to get past the rule above (DNS rebinding). If you reach
+Kan by another name, such as a VPN name or a reverse proxy's domain, name it:
+
+```bash
+kan serve --host 0.0.0.0 --allow-host my-mac.tailnet.ts.net
+```
+
+A reverse proxy in front of Kan must pass the browser's `Host` header through unchanged. Kan
+compares it with the request's `Origin` to recognize its own web interface, so a proxy that
+rewrites `Host` makes edits and live updates fail with a 403.
+
+The web interface also cannot be embedded in a frame on another page.
 
 ### comment
 

@@ -13,9 +13,10 @@ import (
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow all origins for local development
-	},
+	// Guard already refuses a cross-origin upgrade. The check is repeated here
+	// because a WebSocket is exempt from the browser's same-origin policy, so a
+	// hub mounted without Guard would hand any site the live event stream.
+	CheckOrigin: sameOrigin,
 }
 
 // WebSocketHub manages WebSocket connections and broadcasts file changes.

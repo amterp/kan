@@ -11,7 +11,9 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://localhost:8080',
+      // 127.0.0.1, not localhost: kan serve listens on IPv4 loopback only, and
+      // Node may resolve localhost to ::1.
+      '/api': { target: 'http://127.0.0.1:8080', ws: true },
     },
   },
 })

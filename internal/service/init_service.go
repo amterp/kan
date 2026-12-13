@@ -58,6 +58,12 @@ func (s *InitService) Initialize(customLocation, boardName string, customColumns
 		return s.registerProject(projectRoot, customLocation)
 	}
 
+	if boardName != "" {
+		if err := config.CheckFileName("board name", boardName); err != nil {
+			return registry.Result{}, err
+		}
+	}
+
 	// Create directory structure
 	if err := os.MkdirAll(boardsRoot, 0755); err != nil {
 		return registry.Result{}, fmt.Errorf("failed to create directory: %w", err)

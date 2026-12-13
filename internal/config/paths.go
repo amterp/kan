@@ -1,8 +1,12 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	kanerr "github.com/amterp/kan/internal/errors"
 )
 
 const (
@@ -13,6 +17,20 @@ const (
 	GlobalConfigDir   = ".config/kan"
 	CustomFaviconFile = "favicon.svg"
 )
+
+// CheckFileName returns a validation error unless name can be one file or
+// directory name. Board names and card IDs become path elements under the Kan
+// root, so one holding a separator or ".." would name a file outside its
+// directory. field names the input in the error, such as "board name".
+//
+// A backslash is refused only on Windows, where filepath.IsLocal treats it as a
+// separator. Elsewhere it is an ordinary character that existing boards may use.
+func CheckFileName(field, name string) error {
+	if name == "" || name == "." || strings.ContainsAny(name, "/\x00") || !filepath.IsLocal(name) {
+		return kanerr.InvalidField(field, fmt.Sprintf("%q cannot be used as a file name", name))
+	}
+	return nil
+}
 
 // Paths provides path resolution for Kan data files.
 type Paths struct {

@@ -307,3 +307,66 @@ func TestFileCardStore_CustomFields(t *testing.T) {
 		t.Errorf("CustomField estimate not preserved: %v (type %T)", retrieved.CustomFields["estimate"], retrieved.CustomFields["estimate"])
 	}
 }
+
+func TestFileStores_RefuseNamesOutsideTheirDirectory(t *testing.T) {
+	root := t.TempDir()
+	paths := config.NewPaths(root, "")
+	cards := NewCardStore(paths)
+	boards := NewBoardStore(paths)
+
+	// A project config makes ".kan" pass for a board named "..".
+	projectConfig := filepath.Join(root, ".kan", "config.toml")
+	outside := filepath.Join(root, "outside.json")
+	for _, path := range []string{projectConfig, outside} {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(`{"_v":1,"id":"outside"}`), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := boards.Create(&model.BoardConfig{ID: "b1", Name: "main"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"..", ".", "", "../..", "main/../main"} {
+		if boards.Exists(name) {
+			t.Errorf("Exists(%q) = true", name)
+		}
+		_, getErr := boards.Get(name)
+		_, listErr := cards.List(name)
+		for op, err := range map[string]error{
+			"board Get":    getErr,
+			"board Create": boards.Create(&model.BoardConfig{ID: "b2", Name: name}),
+			"board Update": boards.Update(&model.BoardConfig{ID: "b2", Name: name}),
+			"board Delete": boards.Delete(name),
+			"card List":    listErr,
+			"card Create":  cards.Create(name, &model.Card{ID: "c1"}),
+		} {
+			if !kanerr.IsValidationError(err) {
+				t.Errorf("%s with board %q = %v, want a validation error", op, name, err)
+			}
+		}
+	}
+
+	for _, id := range []string{"../../../../outside", "..", "", "a/b"} {
+		_, getErr := cards.Get("main", id)
+		for op, err := range map[string]error{
+			"Get":    getErr,
+			"Create": cards.Create("main", &model.Card{ID: id}),
+			"Update": cards.Update("main", &model.Card{ID: id}),
+			"Delete": cards.Delete("main", id),
+		} {
+			if !kanerr.IsValidationError(err) {
+				t.Errorf("card %s with ID %q = %v, want a validation error", op, id, err)
+			}
+		}
+	}
+
+	for _, path := range []string{projectConfig, outside} {
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != `{"_v":1,"id":"outside"}` {
+			t.Errorf("%s was changed or deleted: %q, %v", path, data, err)
+		}
+	}
+}

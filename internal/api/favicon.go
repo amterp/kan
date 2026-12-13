@@ -37,7 +37,7 @@ func GenerateFaviconSVG(cfg *model.FaviconConfig) string {
 
 	return fmt.Sprintf(
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="%s"/>%s</svg>`,
-		bg, content,
+		html.EscapeString(bg), content,
 	)
 }
 
@@ -46,6 +46,9 @@ func (h *Handler) GetFavicon(w http.ResponseWriter, r *http.Request) {
 	// Check for custom favicon first
 	customPath := h.ctx().Paths.CustomFaviconPath()
 	if data, err := os.ReadFile(customPath); err == nil {
+		// The file comes from the project, which may be someone else's repo. An
+		// SVG opened as a page runs its scripts with this origin's access to the API.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(data)
