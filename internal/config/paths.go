@@ -23,10 +23,15 @@ const (
 // root, so one holding a separator or ".." would name a file outside its
 // directory. field names the input in the error, such as "board name".
 //
-// A backslash is refused only on Windows, where filepath.IsLocal treats it as a
-// separator. Elsewhere it is an ordinary character that existing boards may use.
+// A backslash is refused only on Windows, where it is a path separator.
+// Elsewhere it is an ordinary character that existing boards may use.
 func CheckFileName(field, name string) error {
-	if name == "" || name == "." || strings.ContainsAny(name, "/\x00") || !filepath.IsLocal(name) {
+	return checkFileNameWithSep(field, name, os.PathSeparator)
+}
+
+func checkFileNameWithSep(field, name string, sep rune) error {
+	if name == "" || name == "." || strings.ContainsAny(name, "/\x00") ||
+		(sep != '/' && strings.ContainsRune(name, sep)) || !filepath.IsLocal(name) {
 		return kanerr.InvalidField(field, fmt.Sprintf("%q cannot be used as a file name", name))
 	}
 	return nil

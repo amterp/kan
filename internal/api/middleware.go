@@ -23,8 +23,8 @@ const maxRequestBodyBytes = 10 << 20
 // would otherwise make the attacker's page same-origin with this server (DNS
 // rebinding). Requests from curl and scripts carry no Origin and pass.
 //
-// allowedHosts are extra host names to accept besides localhost, IP addresses
-// and this machine's own name.
+// allowedHosts are extra host names (or origins like "https://kan.example.com")
+// to accept besides localhost, IP addresses, and this machine's local hostname.
 func Guard(allowedHosts []string, next http.Handler) http.Handler {
 	hosts := newHostAllowlist(allowedHosts)
 
@@ -37,12 +37,12 @@ func Guard(allowedHosts []string, next http.Handler) http.Handler {
 
 		if !hosts.allows(r.Host) {
 			JSON(w, http.StatusForbidden, map[string]string{"error": "Host \"" + r.Host + "\" is not allowed. " +
-				"kan serve answers to localhost, an IP address or this machine's hostname, so that another " +
+				"kan serve answers to localhost, an IP address or this machine's local hostname, so that another " +
 				"site's DNS cannot point a browser at it. To use this name, restart with --allow-host " + hostName(r.Host) + "."})
 			return
 		}
 
-		if strings.HasPrefix(r.URL.Path, "/api/") && !sameOrigin(r) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && !sameOriginWithHosts(r, hosts) {
 			JSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin requests are not allowed. " +
 				"The kan API answers only to its own web UI and to clients outside a browser."})
 			return
@@ -58,9 +58,20 @@ func Guard(allowedHosts []string, next http.Handler) http.Handler {
 // request except a plain GET that a page embeds (an <img> or <script> tag);
 // Sec-Fetch-Site covers those.
 func sameOrigin(r *http.Request) bool {
+	return sameOriginWithHosts(r, nil)
+}
+
+func sameOriginWithHosts(r *http.Request, hosts hostAllowlist) bool {
 	if origin := r.Header.Get("Origin"); origin != "" {
 		u, err := url.Parse(origin)
-		return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return false
+		}
+		if !hosts.allowsOriginScheme(r, u.Scheme) {
+			return false
+		}
+		return sameHostPort(u.Scheme, u.Host, r.Host)
 	}
 	switch r.Header.Get("Sec-Fetch-Site") {
 	case "", "same-origin", "none":
@@ -69,20 +80,65 @@ func sameOrigin(r *http.Request) bool {
 	return false
 }
 
-type hostAllowlist map[string]bool
+// sameHostPort compares an Origin's host[:port] against the request's Host
+// header, normalizing case, trailing dots, and the scheme's default port.
+func sameHostPort(scheme, originHost, reqHost string) bool {
+	oh, op := splitHostEffectivePort(originHost, scheme)
+	rh, rp := splitHostEffectivePort(reqHost, scheme)
+	return oh != "" && oh == rh && op == rp
+}
+
+func splitHostEffectivePort(hostport, scheme string) (string, string) {
+	host := hostport
+	port := ""
+	if h, p, err := net.SplitHostPort(hostport); err == nil {
+		host, port = h, p
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"), "."))
+	if port == "" {
+		if scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	return host, port
+}
+
+type hostRule struct {
+	// scheme pins the accepted Origin scheme ("http" or "https"); empty allows
+	// both so bare --allow-host entries work behind TLS proxies.
+	scheme string
+}
+
+type hostAllowlist map[string]hostRule
 
 func newHostAllowlist(extra []string) hostAllowlist {
-	hosts := hostAllowlist{"localhost": true}
+	hosts := hostAllowlist{"localhost": {scheme: "http"}}
 	if name, err := os.Hostname(); err == nil && name != "" {
-		// A machine is reached by its full name, its first label, or that label
-		// under mDNS. None is a name a public DNS server can answer for.
+		// Trust only the single-label name and its mDNS .local form, never a
+		// dotted ISP/public FQDN that external DNS could resolve.
 		label, _, _ := strings.Cut(name, ".")
-		extra = append([]string{name, label, label + ".local"}, extra...)
-	}
-	for _, name := range extra {
-		if name = hostName(name); name != "" {
-			hosts[name] = true
+		if label = hostName(label); label != "" {
+			hosts[label] = hostRule{scheme: "http"}
+			hosts[label+".local"] = hostRule{scheme: "http"}
 		}
+	}
+	for _, entry := range extra {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		scheme := ""
+		if u, err := url.Parse(entry); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+			scheme = u.Scheme
+			entry = u.Host
+		}
+		name := hostName(entry)
+		if name == "" {
+			continue
+		}
+		hosts[name] = hostRule{scheme: scheme}
 	}
 	return hosts
 }
@@ -93,7 +149,24 @@ func (hosts hostAllowlist) allows(hostHeader string) bool {
 		// DNS rebinding needs a name the attacker controls. An address is not one.
 		return true
 	}
-	return hosts[name]
+	_, ok := hosts[name]
+	return ok
+}
+
+func (hosts hostAllowlist) allowsOriginScheme(r *http.Request, originScheme string) bool {
+	if r.TLS != nil {
+		return originScheme == "https"
+	}
+	if hosts == nil {
+		// Standalone upgrader check without Guard's allowlist: accept http or https.
+		return true
+	}
+	name := hostName(r.Host)
+	if rule, ok := hosts[name]; ok {
+		return rule.scheme == "" || rule.scheme == originScheme
+	}
+	// IP literals served directly over plain HTTP accept only http origins.
+	return originScheme == "http"
 }
 
 // hostName reduces a Host header or a configured host to a comparable name:

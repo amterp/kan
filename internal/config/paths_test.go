@@ -13,6 +13,11 @@ func TestCheckFileName(t *testing.T) {
 			t.Errorf("CheckFileName(%q) = %v, want nil", name, err)
 		}
 	}
+	for _, name := range []string{`..\x`, `a\b`, `foo\`} {
+		if err := checkFileNameWithSep("board name", name, '\\'); !kanerr.IsValidationError(err) {
+			t.Errorf("checkFileNameWithSep(%q, '\\\\') = %v, want a validation error", name, err)
+		}
+	}
 	if runtime.GOOS == "windows" {
 		for _, name := range []string{`..\x`, `a\b`, "b:c"} {
 			if err := CheckFileName("board name", name); !kanerr.IsValidationError(err) {

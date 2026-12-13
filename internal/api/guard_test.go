@@ -2,8 +2,10 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -93,10 +95,12 @@ func TestGuard_CrossOriginAPIRequests(t *testing.T) {
 		{"another site's preflight", browserRequest{method: "OPTIONS", path: "/api/v1/boards/main/cards",
 			headers: map[string]string{"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}}, 403},
 		{"another local port", browserRequest{path: "/api/v1/boards", headers: map[string]string{"Origin": "http://127.0.0.1:1"}}, 403},
+		{"https origin against plain http localhost", browserRequest{path: "/api/v1/boards", host: "localhost:5260", headers: map[string]string{"Origin": "https://localhost:5260"}}, 403},
+		{"non-http origin scheme", browserRequest{path: "/api/v1/boards", host: "localhost:5260", headers: map[string]string{"Origin": "ftp://localhost:5260"}}, 403},
+		{"origin with path", browserRequest{path: "/api/v1/boards", host: "localhost:5260", headers: map[string]string{"Origin": "http://localhost:5260/evil"}}, 403},
 		{"sandboxed page", browserRequest{path: "/api/v1/boards", headers: map[string]string{"Origin": "null"}}, 403},
 		{"another site embeds a GET", browserRequest{path: "/api/v1/boards", headers: map[string]string{"Sec-Fetch-Site": "cross-site"}}, 403},
 		{"another local port embeds a GET", browserRequest{path: "/api/v1/boards", headers: map[string]string{"Sec-Fetch-Site": "same-site"}}, 403},
-		{"link from another site opens the UI", browserRequest{path: "/", headers: map[string]string{"Sec-Fetch-Site": "cross-site"}}, 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -124,14 +128,56 @@ func TestGuard_CrossOriginAPIRequests(t *testing.T) {
 	}
 }
 
+func TestGuard_AllowHostSchemePolicy(t *testing.T) {
+	api := setupTestAPI(t)
+	api.createBoard(t, "main")
+	ts := startServer(t, api, "https://tls.tailnet.example", "bare.tailnet.example", "192.168.1.20")
+
+	tests := []struct {
+		name   string
+		host   string
+		origin string
+		want   int
+	}{
+		{"pinned https allows https", "tls.tailnet.example", "https://tls.tailnet.example", 200},
+		{"pinned https rejects plaintext http", "tls.tailnet.example", "http://tls.tailnet.example", 403},
+		{"pinned https normalizes default 443 port", "tls.tailnet.example:443", "https://tls.tailnet.example", 200},
+		{"bare allow-host allows https proxy", "bare.tailnet.example", "https://bare.tailnet.example", 200},
+		{"bare allow-host allows http", "bare.tailnet.example", "http://bare.tailnet.example", 200},
+		{"bare allow-host IP allows https proxy", "192.168.1.20", "https://192.168.1.20", 200},
+		{"unlisted IP rejects https against plain http", "192.168.1.21", "https://192.168.1.21", 403},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := browserRequest{
+				path:    "/api/v1/boards",
+				host:    tt.host,
+				headers: map[string]string{"Origin": tt.origin},
+			}.do(t, ts)
+			if resp.StatusCode != tt.want {
+				t.Errorf("status = %d, want %d", resp.StatusCode, tt.want)
+			}
+		})
+	}
+}
+
 func TestGuard_HostHeader(t *testing.T) {
 	api := setupTestAPI(t)
 	api.createBoard(t, "main")
 	ts := startServer(t, api, "kan.tailnet.example")
+
+	// Test non-API "/" through a stub handler so the test passes under both
+	// default and -tags dev builds (where "/" proxies to Vite).
+	stub := httptest.NewServer(Guard([]string{"kan.tailnet.example"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+	defer stub.Close()
+
 	hostname, err := os.Hostname()
 	if err != nil {
 		t.Fatal(err)
 	}
+	label, _, _ := strings.Cut(hostname, ".")
 
 	tests := []struct {
 		host string
@@ -142,28 +188,48 @@ func TestGuard_HostHeader(t *testing.T) {
 		{"127.0.0.1:5260", 200},
 		{"[::1]:5260", 200},
 		{"192.168.1.20:5260", 200},
-		{hostname + ":5260", 200},
+		{label + ":5260", 200},
+		{label + ".local:5260", 200},
 		{"kan.tailnet.example", 200},
 		{"rebind.evil.example:5260", 403},
 		{"localhost.evil.example:5260", 403},
 		{"evil.example", 403},
 	}
 	for _, tt := range tests {
-		for _, path := range []string{"/api/v1/boards", "/"} {
-			resp := browserRequest{path: path, host: tt.host}.do(t, ts)
-			if resp.StatusCode != tt.want {
-				t.Errorf("Host %q on %s: status = %d, want %d", tt.host, path, resp.StatusCode, tt.want)
-			}
+		resp := browserRequest{path: "/api/v1/boards", host: tt.host}.do(t, ts)
+		if resp.StatusCode != tt.want {
+			t.Errorf("Host %q on /api/v1/boards: status = %d, want %d", tt.host, resp.StatusCode, tt.want)
 		}
+		uiResp := browserRequest{path: "/", host: tt.host}.do(t, stub)
+		if uiResp.StatusCode != tt.want {
+			t.Errorf("Host %q on /: status = %d, want %d", tt.host, uiResp.StatusCode, tt.want)
+		}
+	}
+
+	// Cross-site navigation to "/" is allowed (only /api/ enforces sameOrigin).
+	navResp := browserRequest{path: "/", headers: map[string]string{"Sec-Fetch-Site": "cross-site"}}.do(t, stub)
+	if navResp.StatusCode != 200 {
+		t.Errorf("cross-site navigation to /: status = %d, want 200", navResp.StatusCode)
 	}
 }
 
 func TestGuard_ResponseHeaders(t *testing.T) {
 	api := setupTestAPI(t)
 	ts := startServer(t, api)
+	stub := httptest.NewServer(Guard(nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+	defer stub.Close()
 
-	for _, path := range []string{"/", "/api/v1/boards"} {
-		resp := browserRequest{path: path}.do(t, ts)
+	for _, target := range []struct {
+		name string
+		ts   *httptest.Server
+		path string
+	}{
+		{"UI", stub, "/"},
+		{"API", ts, "/api/v1/boards"},
+	} {
+		resp := browserRequest{path: target.path}.do(t, target.ts)
 		for name, want := range map[string]string{
 			"X-Content-Type-Options":       "nosniff",
 			"X-Frame-Options":              "DENY",
@@ -171,9 +237,29 @@ func TestGuard_ResponseHeaders(t *testing.T) {
 			"Content-Security-Policy":      "frame-ancestors 'none'",
 		} {
 			if got := resp.Header.Get(name); got != want {
-				t.Errorf("%s: %s = %q, want %q", path, name, got, want)
+				t.Errorf("%s (%s): %s = %q, want %q", target.name, target.path, name, got, want)
 			}
 		}
+	}
+}
+
+func TestFavicon_CSPAndEscaping(t *testing.T) {
+	svg := GenerateFaviconSVG(&model.FaviconConfig{Background: `" onload="alert(1)`, Letter: `<K>`})
+	if strings.Contains(svg, `" onload="`) || strings.Contains(svg, `<K>`) {
+		t.Errorf("generated SVG did not escape untrusted config: %s", svg)
+	}
+
+	api := setupTestAPI(t)
+	ts := startServer(t, api)
+	writeFile(t, filepath.Join(api.tempDir, ".kan", "favicon.svg"), `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
+
+	resp := browserRequest{path: "/favicon.svg"}.do(t, ts)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	wantCSP := "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+	if got := resp.Header.Get("Content-Security-Policy"); got != wantCSP {
+		t.Errorf("Content-Security-Policy = %q, want %q", got, wantCSP)
 	}
 }
 
@@ -293,9 +379,17 @@ func writeFile(t *testing.T, path, content string) {
 func TestPathTraversal(t *testing.T) {
 	api := setupTestAPI(t)
 	api.createBoard(t, "main")
-	// A second board, so that the rule against deleting the last board is not
-	// what refuses the DELETE requests.
-	api.createBoard(t, "spare")
+	// A second board with a distinct ID, so neither the last-board guard nor a
+	// duplicate board ID interferes with traversal tests.
+	spareCfg := &model.BoardConfig{
+		ID:            "spare-board-id",
+		Name:          "spare",
+		DefaultColumn: "backlog",
+		Columns:       []model.Column{{Name: "backlog", Color: "#6b7280"}},
+	}
+	if err := api.boardStore.Create(spareCfg); err != nil {
+		t.Fatal(err)
+	}
 	ts := startServer(t, api)
 
 	// Real board and card files, so that only the name check stands between a
@@ -388,12 +482,50 @@ func TestPathTraversal_RejectedAsBadRequest(t *testing.T) {
 
 func TestNewServer_ListensOnConfiguredHost(t *testing.T) {
 	api := setupTestAPI(t)
-	server := NewServer(api.handler, ServerConfig{Host: "127.0.0.1", Port: 5260}, "")
+	server := NewServer(api.handler, ServerConfig{Port: 5260}, "")
+	if got := server.Addr(); got != "127.0.0.1:5260" {
+		t.Errorf("empty Host Addr() = %q, want 127.0.0.1:5260", got)
+	}
+	server = NewServer(api.handler, ServerConfig{Host: "127.0.0.1", Port: 5260}, "")
 	if got := server.Addr(); got != "127.0.0.1:5260" {
 		t.Errorf("Addr() = %q, want 127.0.0.1:5260", got)
 	}
 	server = NewServer(api.handler, ServerConfig{Host: "::1", Port: 5260}, "")
 	if got := server.Addr(); got != "[::1]:5260" {
 		t.Errorf("Addr() = %q, want [::1]:5260", got)
+	}
+}
+
+func TestServer_ServeMultipleListeners(t *testing.T) {
+	api := setupTestAPI(t)
+	api.createBoard(t, "main")
+	server := NewServer(api.handler, ServerConfig{Host: "localhost"}, "")
+
+	l1, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l2, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		l1.Close()
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(l1, l2) }()
+	t.Cleanup(func() {
+		_ = server.Shutdown(context.Background())
+		<-done
+	})
+
+	for _, addr := range []string{l1.Addr().String(), l2.Addr().String()} {
+		resp, err := http.Get("http://" + addr + "/api/v1/boards")
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", addr, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Errorf("GET %s status = %d, want 200", addr, resp.StatusCode)
+		}
 	}
 }
