@@ -138,9 +138,11 @@ type CommandContext struct {
 	MoveGlobal   *bool
 
 	// serve command
-	ServeUsed   *bool
-	ServePort   *int
-	ServeNoOpen *bool
+	ServeUsed       *bool
+	ServePort       *int
+	ServeNoOpen     *bool
+	ServeHost       *string
+	ServeAllowHosts *[]string
 
 	// migrate command
 	MigrateUsed   *bool
@@ -431,7 +433,7 @@ func executeCommand(ctx *CommandContext) {
 			*ctx.MoveGlobal, *ctx.NonInteractive, *ctx.Json)
 
 	case *ctx.ServeUsed:
-		runServe(*ctx.ServePort, ctx.RootCmd.Configured("port"), *ctx.ServeNoOpen)
+		runServe(*ctx.ServeHost, *ctx.ServeAllowHosts, *ctx.ServePort, ctx.RootCmd.Configured("port"), *ctx.ServeNoOpen)
 
 	case *ctx.MigrateUsed:
 		if *ctx.MigrateAll {

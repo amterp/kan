@@ -32,7 +32,10 @@ func NewReadOnlyCardStore(paths *config.Paths, overlay *Overlay) *FileCardStore 
 
 // Create writes a new card to disk.
 func (s *FileCardStore) Create(boardName string, card *model.Card) error {
-	path := s.paths.CardPath(boardName, card.ID)
+	path, err := s.cardPath(boardName, card.ID)
+	if err != nil {
+		return err
+	}
 	if err := s.checkWritable(path); err != nil {
 		return err
 	}
@@ -48,7 +51,10 @@ func (s *FileCardStore) Create(boardName string, card *model.Card) error {
 
 // Get reads a card from disk by ID.
 func (s *FileCardStore) Get(boardName, cardID string) (*model.Card, error) {
-	path := s.paths.CardPath(boardName, cardID)
+	path, err := s.cardPath(boardName, cardID)
+	if err != nil {
+		return nil, err
+	}
 	card, err := s.readCard(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -61,7 +67,10 @@ func (s *FileCardStore) Get(boardName, cardID string) (*model.Card, error) {
 
 // Update writes an existing card to disk.
 func (s *FileCardStore) Update(boardName string, card *model.Card) error {
-	path := s.paths.CardPath(boardName, card.ID)
+	path, err := s.cardPath(boardName, card.ID)
+	if err != nil {
+		return err
+	}
 	if err := s.checkWritable(path); err != nil {
 		return err
 	}
@@ -73,7 +82,10 @@ func (s *FileCardStore) Update(boardName string, card *model.Card) error {
 
 // Delete removes a card from disk.
 func (s *FileCardStore) Delete(boardName, cardID string) error {
-	path := s.paths.CardPath(boardName, cardID)
+	path, err := s.cardPath(boardName, cardID)
+	if err != nil {
+		return err
+	}
 	if err := s.checkWritable(path); err != nil {
 		return err
 	}
@@ -98,6 +110,9 @@ func (s *FileCardStore) List(boardName string) ([]*model.Card, error) {
 
 func (s *FileCardStore) ListWithDiagnostics(boardName string) (CardListing, error) {
 	listing := CardListing{Cards: []*model.Card{}}
+	if err := checkBoardName(boardName); err != nil {
+		return listing, err
+	}
 	cardsDir := s.paths.CardsDir(boardName)
 
 	entries, err := os.ReadDir(cardsDir)
@@ -145,6 +160,16 @@ func (s *FileCardStore) FindByAlias(boardName, alias string) (*model.Card, error
 	}
 
 	return nil, kanerr.CardNotFound(alias)
+}
+
+func (s *FileCardStore) cardPath(boardName, cardID string) (string, error) {
+	if err := checkBoardName(boardName); err != nil {
+		return "", err
+	}
+	if err := config.CheckFileName("card ID", cardID); err != nil {
+		return "", err
+	}
+	return s.paths.CardPath(boardName, cardID), nil
 }
 
 func (s *FileCardStore) readCard(path string) (*model.Card, error) {
