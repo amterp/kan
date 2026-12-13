@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -49,11 +51,23 @@ func NewServer(handler *Handler, cfg ServerConfig, kanRoot string) *Server {
 		}
 	}
 
-	wrapped := Logging(Guard(append([]string{cfg.Host}, cfg.AllowedHosts...), mux))
+	host := cfg.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+
+	var allowList []string
+	if h := hostName(host); h != "" && h != "localhost" {
+		if _, err := netip.ParseAddr(h); err != nil {
+			allowList = append(allowList, "http://"+host)
+		}
+	}
+	allowList = append(allowList, cfg.AllowedHosts...)
+	wrapped := Logging(Guard(allowList, mux))
 
 	s := &Server{
 		httpServer: &http.Server{
-			Addr:         net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
+			Addr:         net.JoinHostPort(host, strconv.Itoa(cfg.Port)),
 			Handler:      wrapped,
 			ReadTimeout:  15 * time.Second,
 			WriteTimeout: 15 * time.Second,
@@ -68,8 +82,21 @@ func NewServer(handler *Handler, cfg ServerConfig, kanRoot string) *Server {
 	return s
 }
 
-// Start begins listening for HTTP requests. Blocks until shutdown.
+// Start begins listening for HTTP requests on the configured address. Blocks until shutdown.
 func (s *Server) Start() error {
+	ln, err := net.Listen("tcp", s.httpServer.Addr)
+	if err != nil {
+		return err
+	}
+	return s.Serve(ln)
+}
+
+// Serve accepts HTTP requests on one or more pre-bound listeners. Blocks until shutdown.
+func (s *Server) Serve(listeners ...net.Listener) error {
+	if len(listeners) == 0 {
+		return errors.New("no listeners provided")
+	}
+
 	// Start file watcher if available
 	if s.watcher != nil {
 		if err := s.watcher.Start(); err != nil {
@@ -77,7 +104,28 @@ func (s *Server) Start() error {
 		}
 	}
 
-	return s.httpServer.ListenAndServe()
+	if len(listeners) == 1 {
+		return s.httpServer.Serve(listeners[0])
+	}
+
+	errCh := make(chan error, len(listeners))
+	for _, ln := range listeners {
+		go func(l net.Listener) {
+			errCh <- s.httpServer.Serve(l)
+		}(ln)
+	}
+
+	var firstErr error
+	for range listeners {
+		if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) && firstErr == nil {
+			firstErr = err
+			_ = s.httpServer.Close()
+		}
+	}
+	if firstErr != nil {
+		return firstErr
+	}
+	return http.ErrServerClosed
 }
 
 // Shutdown gracefully stops the server.

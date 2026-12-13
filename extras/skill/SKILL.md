@@ -633,11 +633,11 @@ kan list -b b_2hH3HWg0E            # Another project's board
 kan serve                # Start web UI (opens browser)
 kan serve -p 8080        # Custom port
 kan serve --no-open      # Don't auto-open browser
-kan serve --host 0.0.0.0 # Listen on the network (default: 127.0.0.1, this machine only)
-kan serve --host 0.0.0.0 --allow-host my-mac.tailnet.ts.net  # Also answer to this host name
+kan serve --host 0.0.0.0 # Listen on the network (default: localhost, this machine only)
+kan serve --host 0.0.0.0 --allow-host https://my-mac.tailnet.ts.net  # Also answer to this host/origin
 ```
 
-The server has no login. With `--host` set beyond loopback, anyone who can reach it can read and change every registered board and trigger pattern hooks, so suggest it only for a network the user trusts. The API refuses browser requests from other origins, and requests whose `Host` is not `localhost`, an IP address, the machine's hostname or an `--allow-host` name (403).
+The server has no login. With `--host` set beyond loopback, anyone who can reach it can read and change every registered board and trigger pattern hooks, so suggest it only for a network the user trusts. The API refuses browser requests from other origins, and requests whose `Host` is not `localhost`, an IP address, the machine's local hostname, or an `--allow-host` entry (403).
 
 The web UI resolves cross-board blockers when a board loads or reloads. Only a found blocker in a done column releases unfinished work; done and dropped source cards show no Blocked marker. Clicking another board's card opens a read-only view that names its project, without switching the server's project. Other boards are not watched; use Refresh to read their latest state. Set up or change links from the CLI.
 
